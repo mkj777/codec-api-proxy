@@ -1,71 +1,56 @@
-// This file creates a minimal, secure API proxy using Bun's native server.
-console.log("Bun API Proxy starting...");
+// This file creates a minimal, secure API proxy that works both locally with Bun
+// and in production on Vercel as a serverless function.
 
-Bun.serve({
-  port: 3000,
+import type { VercelRequest, VercelResponse } from "@vercel/node";
 
-  async fetch(request) {
-    const url = new URL(request.url);
+// Main handler function for Vercel
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  // SECURITY: The API key is automatically loaded from environment variables
+  const apiKey = process.env.RAWG_API_KEY;
 
-    // SECURITY: The API key is automatically loaded by Bun from the .env file.
-    const apiKey = process.env.RAWG_API_KEY;
+  if (!apiKey) {
+    return res.status(500).json({
+      error:
+        "API Key not configured on the server. Make sure to set RAWG_API_KEY environment variable.",
+    });
+  }
 
-    if (!apiKey) {
-      const errorResponse = {
-        error:
-          "API Key not configured on the server. Make sure to create a .env file.",
-      };
-      return new Response(JSON.stringify(errorResponse), {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      });
+  // Get the path from the request
+  const { pathname, searchParams } = new URL(
+    req.url!,
+    `http://${req.headers.host}`
+  );
+
+  let rawgApiUrl = "";
+
+  // Router: Check which endpoint is being requested
+  if (pathname === "/api/search" || pathname === "/api") {
+    const searchTerm = searchParams.get("term") || (req.query.term as string);
+    if (!searchTerm) {
+      return res.status(400).json({ error: "Search term is required." });
     }
-
-    let rawgApiUrl = "";
-
-    // Router: Check which endpoint is being requested
-    if (url.pathname === "/api/search") {
-      const searchTerm = url.searchParams.get("term");
-      if (!searchTerm) {
-        return new Response(
-          JSON.stringify({ error: "Search term is required." }),
-          { status: 400 }
-        );
-      }
-      rawgApiUrl = `https://api.rawg.io/api/games?key=${apiKey}&search=${searchTerm}&page_size=5`;
-    } else if (url.pathname === "/api/details") {
-      const gameId = url.searchParams.get("id");
-      if (!gameId) {
-        return new Response(JSON.stringify({ error: "Game ID is required." }), {
-          status: 400,
-        });
-      }
-      rawgApiUrl = `https://api.rawg.io/api/games/${gameId}?key=${apiKey}`;
-    } else {
-      return new Response("Not Found", { status: 404 });
+    rawgApiUrl = `https://api.rawg.io/api/games?key=${apiKey}&search=${searchTerm}&page_size=5`;
+  } else if (pathname === "/api/details") {
+    const gameId = searchParams.get("id") || (req.query.id as string);
+    if (!gameId) {
+      return res.status(400).json({ error: "Game ID is required." });
     }
+    rawgApiUrl = `https://api.rawg.io/api/games/${gameId}?key=${apiKey}`;
+  } else {
+    return res.status(404).json({ error: "Not Found" });
+  }
 
-    try {
-      console.log(`Forwarding request to: ${url.pathname}`);
-      const apiResponse = await fetch(rawgApiUrl);
+  try {
+    console.log(`Forwarding request to RAWG API: ${pathname}`);
+    const apiResponse = await fetch(rawgApiUrl);
 
-      // THE FIX: Instead of forwarding the raw response, we read the JSON body.
-      // This automatically handles decompression (unpacking).
-      const data = await apiResponse.json();
+    // Handle decompression by parsing JSON
+    const data = await apiResponse.json();
 
-      // Then, we create a NEW response with the clean JSON data.
-      // This sends an uncompressed response back to Postman.
-      return new Response(JSON.stringify(data), {
-        headers: { "Content-Type": "application/json" },
-      });
-    } catch (error) {
-      console.error("Error fetching from RAWG API:", error);
-      return new Response(
-        JSON.stringify({ error: "Failed to fetch from RAWG API." }),
-        { status: 502 }
-      );
-    }
-  },
-});
-
-console.log("Bun API Proxy listening on http://localhost:3000");
+    // Send clean JSON response
+    return res.status(apiResponse.status).json(data);
+  } catch (error) {
+    console.error("Error fetching from RAWG API:", error);
+    return res.status(502).json({ error: "Failed to fetch from RAWG API." });
+  }
+}
