@@ -1,9 +1,7 @@
 {
   "functions": {
-    "api/**/*.ts": {
-      "runtime": "edge",
-      "entrypoint": "index.ts"
+    "api/index.ts": {
+      "runtime": "edge"
     }
-  },
-  "installCommand": "bun install"
+  }
 }
