@@ -1,38 +1,19 @@
 ## codec_api
 
-Just an API proxy to not expose the rawg.io API key needed for codec.
-
-### Local Development
-
-1. Create a `.env` file with your RAWG API key:
-
-   ```
-   RAWG_API_KEY=your_key_here
-   ```
-
-2. Install dependencies:
-
-   ```bash
-   bun install
-   ```
-
-3. Start the local development server:
-
-   ```bash
-   bun run dev
-   ```
-
-4. Test the API:
-   - Search: `http://localhost:3000/api/search?term=mario`
-   - Details: `http://localhost:3000/api/details?id=3498`
-
-### Deployment (Vercel)
-
-1. Make sure `RAWG_API_KEY` is set in your Vercel environment variables
-2. Push to your repository
-3. Vercel will automatically deploy
+api proxy to not expose the RAWG.io and SteamGridDB API keys needed for codec library deployed with vercel
 
 ### API Endpoints
 
+#### RAWG API
+
 - **GET /api/search?term={search}** - Search for games
 - **GET /api/details?id={gameId}** - Get game details
+
+#### SteamGridDB API
+
+- **GET /api/grid/search?term={search}** - Search for games
+- **GET /api/grid/game?id={gameId}** - Get game info
+- **GET /api/grid/grids?id={gameId}** - Get grid images (600x900px covers)
+- **GET /api/grid/heroes?id={gameId}** - Get hero images (1920x620px banners)
+- **GET /api/grid/logos?id={gameId}** - Get logo images (transparent PNGs)
+- **GET /api/grid/icons?id={gameId}** - Get icon images (square icons)
