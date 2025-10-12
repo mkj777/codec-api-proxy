@@ -7,17 +7,17 @@ also has an endpoint for fetching HowLongToBeat.com
 
 #### RAWG API
 
-- **GET /api/search?term={gameName}** - Search for games
-- **GET /api/details?id={gameId}** - Get game details
+- **GET /api/rawg/search?term={gameName}** - Search for games
+- **GET /api/rawg/details?id={gameId}** - Get game details
 
 #### SteamGridDB API
 
-- **GET /api/grid/search?term={search}** - Search for games
-- **GET /api/grid/game?id={gameId}** - Get game info
-- **GET /api/grid/grids?id={gameId}** - Get grid images (600x900px covers)
-- **GET /api/grid/heroes?id={gameId}** - Get hero images (1920x620px banners)
-- **GET /api/grid/logos?id={gameId}** - Get logo images (transparent PNGs)
-- **GET /api/grid/icons?id={gameId}** - Get icon images (square icons)
+- **GET /api/griddb/search?term={search}** - Search for games
+- **GET /api/griddb/game?id={gameId}** - Get game info
+- **GET /api/griddb/grids?id={gameId}** - Get grid images (600x900px covers)
+- **GET /api/griddb/heroes?id={gameId}** - Get hero images (1920x620px banners)
+- **GET /api/griddb/logos?id={gameId}** - Get logo images (transparent PNGs)
+- **GET /api/griddb/icons?id={gameId}** - Get icon images (square icons)
 
 #### HowLongToBeat.com API
 
