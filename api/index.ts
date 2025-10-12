@@ -2,6 +2,10 @@
 // and in production on Vercel as a serverless function.
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { HowLongToBeatService } from "howlongtobeat";
+
+// create HowLongToBeat service instance
+const hltbService = new HowLongToBeatService();
 
 // Main handler function for Vercel
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -12,7 +16,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   );
 
   // ==================== RAWG API ENDPOINTS ====================
-  if (pathname === "/api/search" || pathname === "/api") {
+  if (pathname === "/api/rawg/search") {
     const rawgApiKey = process.env.RAWG_API_KEY;
     if (!rawgApiKey) {
       return res.status(500).json({
@@ -37,7 +41,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  if (pathname === "/api/details") {
+  if (pathname === "/api/rawg/details") {
     const rawgApiKey = process.env.RAWG_API_KEY;
     if (!rawgApiKey) {
       return res.status(500).json({
@@ -63,7 +67,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // ==================== STEAMGRIDDB API ENDPOINTS ====================
-  if (pathname === "/api/grid/search") {
+  if (pathname === "/api/griddb/search") {
     const steamGridApiKey = process.env.STEAMGRID_API_KEY;
     if (!steamGridApiKey) {
       return res.status(500).json({
@@ -96,7 +100,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  if (pathname === "/api/grid/game") {
+  if (pathname === "/api/griddb/game") {
     const steamGridApiKey = process.env.STEAMGRID_API_KEY;
     if (!steamGridApiKey) {
       return res.status(500).json({
@@ -127,7 +131,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  if (pathname === "/api/grid/grids") {
+  if (pathname === "/api/griddb/grids") {
     const steamGridApiKey = process.env.STEAMGRID_API_KEY;
     if (!steamGridApiKey) {
       return res.status(500).json({
@@ -158,7 +162,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  if (pathname === "/api/grid/heroes") {
+  if (pathname === "/api/griddb/heroes") {
     const steamGridApiKey = process.env.STEAMGRID_API_KEY;
     if (!steamGridApiKey) {
       return res.status(500).json({
@@ -189,7 +193,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  if (pathname === "/api/grid/logos") {
+  if (pathname === "/api/griddb/logos") {
     const steamGridApiKey = process.env.STEAMGRID_API_KEY;
     if (!steamGridApiKey) {
       return res.status(500).json({
@@ -220,7 +224,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  if (pathname === "/api/grid/icons") {
+  if (pathname === "/api/griddb/icons") {
     const steamGridApiKey = process.env.STEAMGRID_API_KEY;
     if (!steamGridApiKey) {
       return res.status(500).json({
@@ -251,19 +255,44 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
+  // ==================== HOWLONGTOBEAT API ENDPOINTS ====================
+  if (pathname === "/api/hltb/search") {
+    const searchTerm = searchParams.get("term") || (req.query.term as string);
+    if (!searchTerm) {
+      return res.status(400).json({ error: "Search term is required." });
+    }
+
+    try {
+      console.log(`[HowLongToBeat] Searching for: ${searchTerm}`);
+      const result = await hltbService.search(searchTerm);
+      return res.status(200).json({
+        success: true,
+        results: result,
+        count: result.length,
+      });
+    } catch (error) {
+      console.error("Error fetching from HowLongToBeat:", error);
+      return res.status(502).json({
+        error: "Failed to fetch from HowLongToBeat.",
+        details: error instanceof Error ? error.message : "Unknown error",
+      });
+    }
+  }
+
   // ==================== NOT FOUND ====================
   return res.status(404).json({
     error: "Endpoint not found",
     availableEndpoints: {
-      rawg: ["/api/search?term=", "/api/details?id="],
-      steamgrid: [
-        "/api/grid/search?term=",
-        "/api/grid/game?id=",
-        "/api/grid/grids?id=",
-        "/api/grid/heroes?id=",
-        "/api/grid/logos?id=",
-        "/api/grid/icons?id=",
+      rawg: ["/api/rawg/search?term=", "/api/rawg/details?id="],
+      steamgriddb: [
+        "/api/griddb/search?term=",
+        "/api/griddb/game?id=",
+        "/api/griddb/grids?id=",
+        "/api/griddb/heroes?id=",
+        "/api/griddb/logos?id=",
+        "/api/griddb/icons?id=",
       ],
+      hltb: ["/api/hltb/search?term="],
     },
   });
 }
