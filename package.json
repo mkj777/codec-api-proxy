@@ -13,6 +13,7 @@
     "start": "bun api/local.ts"
   },
   "dependencies": {
-    "@vercel/node": "^3.0.0"
+    "@vercel/node": "^3.0.0",
+    "howlongtobeat": "^1.8.0"
   }
 }
