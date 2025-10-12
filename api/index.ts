@@ -2,7 +2,7 @@
 // and in production on Vercel as a serverless function.
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { HowLongToBeatService } from "howlongtobeat";
+import { HowLongToBeatService } from "howlongtobeat-ts";
 
 // create HowLongToBeat service instance
 const hltbService = new HowLongToBeatService();
