@@ -5,7 +5,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { HowLongToBeatService } from "howlongtobeat-ts";
 
 // create HowLongToBeat service instance
-const hltbService = new HowLongToBeatService();
+const hltbService = new HowLongToBeatService(0);
 
 // Main handler function for Vercel
 export default async function handler(req: VercelRequest, res: VercelResponse) {
