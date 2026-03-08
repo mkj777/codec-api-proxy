@@ -5,7 +5,7 @@
       "name": "codec_api",
       "dependencies": {
         "@vercel/node": "^3.0.0",
-        "howlongtobeat-ts": "^1.0.2",
+        "howlongtobeat-ts": "^1.0.3",
       },
       "devDependencies": {
         "@types/bun": "latest",
@@ -208,7 +208,7 @@
 
     "has-unicode": ["has-unicode@2.0.1", "", {}, "sha512-8Rf9Y83NBReMnx0gFzA8JImQACstCYWUplepDa9xprwwtmgEZUF0h/i5xSA625zB/I37EtrswSST6OXxwaaIJQ=="],
 
-    "howlongtobeat-ts": ["howlongtobeat-ts@1.0.2", "", { "dependencies": { "user-agents": "^1.1.481" } }, "sha512-QGvICWXKChxwIq30CVDoCmjEaGT4OwTI0fcEmsnSETupEDuGBCHbb5KtoMbRsUPD9gTTwiRY8IyG0Eaj0CFq6Q=="],
+    "howlongtobeat-ts": ["howlongtobeat-ts@1.0.3", "", { "dependencies": { "user-agents": "^1.1.481" } }, "sha512-B5A5hzMq9vkWUgSzsw4vVtpMuHwd+BlQ0NiIWP2AanSjGjtU9JrmOiRMzql865IUy2eMLlGs7PMDLlXA6oechQ=="],
 
     "https-proxy-agent": ["https-proxy-agent@5.0.1", "", { "dependencies": { "agent-base": "6", "debug": "4" } }, "sha512-dFcAjpTQFgoLMzC2VwU+C/CbS7uRL0lWmxDITmqm7C+7F0Odmj6s9l6alZc6AELXhrnggM2CeWSXHGOdX2YtwA=="],
 
