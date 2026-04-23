@@ -1,7 +1,7 @@
 ## codec_api_proxy
 
 api proxy to not expose the RAWG.io and SteamGridDB API keys needed for codec library deployed with vercel
-also has an endpoint for fetching HowLongToBeat.com
+also has endpoints for fetching IGDB and HowLongToBeat.com
 
 ### API Endpoints
 
@@ -9,6 +9,13 @@ also has an endpoint for fetching HowLongToBeat.com
 
 - **GET /api/rawg/search?term={gameName}** - Search for games
 - **GET /api/rawg/details?id={gameId}** - Get game details
+
+#### IGDB API
+
+- **GET /api/igdb?term={gameName}** - Search for games with rich IGDB metadata
+- **GET /api/igdb?name={gameName}** - Search alias for term
+- **GET /api/igdb?id={gameId}** - Get rich IGDB game details by ID
+- **POST /api/igdb** - Proxy a custom IGDB games query. Send `text/plain` APICalypse or JSON `{ "query": "fields name; limit 5;" }`
 
 #### SteamGridDB API
 

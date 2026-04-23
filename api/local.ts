@@ -19,6 +19,7 @@ Bun.serve({
       method: request.method,
       headers: Object.fromEntries(request.headers.entries()),
       query: Object.fromEntries(url.searchParams.entries()),
+      body: await request.text(),
     };
 
     // Create a mock VercelResponse-like object

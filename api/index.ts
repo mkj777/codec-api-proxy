@@ -7,6 +7,185 @@ import { HowLongToBeatService } from "howlongtobeat-ts";
 // create HowLongToBeat service instance
 const hltbService = new HowLongToBeatService(0);
 
+const IGDB_GAME_FIELDS = [
+  "id",
+  "name",
+  "slug",
+  "url",
+  "summary",
+  "storyline",
+  "first_release_date",
+  "aggregated_rating",
+  "aggregated_rating_count",
+  "total_rating",
+  "total_rating_count",
+  "rating",
+  "rating_count",
+  "hypes",
+  "follows",
+  "category",
+  "status",
+  "game_type",
+  "game_status",
+  "version_title",
+  "cover.*",
+  "artworks.*",
+  "screenshots.*",
+  "videos.*",
+  "websites.*",
+  "genres.*",
+  "themes.*",
+  "game_modes.*",
+  "player_perspectives.*",
+  "platforms.*",
+  "release_dates.*",
+  "involved_companies.*",
+  "involved_companies.company.*",
+  "age_ratings.*",
+  "alternative_names.*",
+  "external_games.*",
+  "game_engines.*",
+  "keywords.*",
+  "language_supports.*",
+  "multiplayer_modes.*",
+  "collections.*",
+  "collection.*",
+  "franchise.*",
+  "franchises.*",
+  "similar_games.*",
+  "parent_game.*",
+  "version_parent.*",
+  "dlcs.*",
+  "expansions.*",
+  "bundles.*",
+  "remakes.*",
+  "remasters.*",
+  "ports.*",
+  "standalone_expansions.*",
+  "expanded_games.*",
+  "forks.*",
+  "game_localizations.*",
+  "tags",
+  "checksum",
+  "created_at",
+  "updated_at",
+].join(",");
+
+function escapeIgdbString(value: string) {
+  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+function getLimit(value: string | null, fallback = 5) {
+  if (!value) {
+    return fallback;
+  }
+
+  const limit = Number.parseInt(value, 10);
+  if (!Number.isFinite(limit)) {
+    return fallback;
+  }
+
+  return Math.min(Math.max(limit, 1), 50);
+}
+
+function getAuthorizationHeader(token: string) {
+  return token.toLowerCase().startsWith("bearer ") ? token : `Bearer ${token}`;
+}
+
+function getIgdbHeaderOptions(clientId: string, accessToken: string) {
+  return [
+    {
+      "Client-ID": clientId,
+      Authorization: getAuthorizationHeader(accessToken),
+    },
+    {
+      "Client-ID": accessToken,
+      Authorization: getAuthorizationHeader(clientId),
+    },
+  ];
+}
+
+async function readRequestBody(req: VercelRequest) {
+  if (typeof req.body === "string") {
+    return req.body;
+  }
+
+  if (Buffer.isBuffer(req.body)) {
+    return req.body.toString("utf8");
+  }
+
+  if (req.body && typeof req.body === "object") {
+    return JSON.stringify(req.body);
+  }
+
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+  }
+
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function getIgdbPostBody(rawBody: string) {
+  const trimmedBody = rawBody.trim();
+  if (!trimmedBody) {
+    return "";
+  }
+
+  try {
+    const jsonBody = JSON.parse(trimmedBody);
+    if (jsonBody && typeof jsonBody.query === "string") {
+      return jsonBody.query;
+    }
+  } catch {
+    // Plain APICalypse bodies are expected here, e.g. `fields name; limit 5;`.
+  }
+
+  return trimmedBody;
+}
+
+async function fetchIgdbGames(body: string) {
+  const igdbAuthKey = process.env.IGDB_AUTH_KEY;
+  const igdbClient = process.env.IGDB_CLIENT;
+
+  if (!igdbAuthKey || !igdbClient) {
+    return {
+      status: 500,
+      data: {
+        error: "IGDB_AUTH_KEY and IGDB_CLIENT must be configured on the server.",
+      },
+    };
+  }
+
+  const headerOptions = getIgdbHeaderOptions(igdbClient, igdbAuthKey);
+  let lastResponseData: unknown = null;
+
+  for (const authHeaders of headerOptions) {
+    const apiResponse = await fetch("https://api.igdb.com/v4/games", {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        ...authHeaders,
+        "Content-Type": "text/plain",
+      },
+      body,
+    });
+
+    const contentType = apiResponse.headers.get("content-type") || "";
+    const data = contentType.includes("application/json")
+      ? await apiResponse.json()
+      : { error: await apiResponse.text() };
+
+    if (apiResponse.status !== 401) {
+      return { status: apiResponse.status, data };
+    }
+
+    lastResponseData = data;
+  }
+
+  return { status: 401, data: lastResponseData };
+}
+
 // Main handler function for Vercel
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Get the path from the request
@@ -63,6 +242,68 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } catch (error) {
       console.error("Error fetching from RAWG API:", error);
       return res.status(502).json({ error: "Failed to fetch from RAWG API." });
+    }
+  }
+
+  // ==================== IGDB API ENDPOINT ====================
+  if (pathname === "/api/igdb") {
+    const method = (req.method || "GET").toUpperCase();
+
+    try {
+      if (method === "POST") {
+        const body = getIgdbPostBody(await readRequestBody(req));
+        if (!body) {
+          return res.status(400).json({
+            error:
+              "IGDB query body is required. Send text/plain APICalypse or JSON { query }.",
+          });
+        }
+
+        console.log("[IGDB] Proxying custom games query");
+        const { status, data } = await fetchIgdbGames(body);
+        return res.status(status).json(data);
+      }
+
+      if (method !== "GET") {
+        return res.status(405).json({ error: "Method not allowed." });
+      }
+
+      const gameId = searchParams.get("id") || (req.query.id as string);
+      const searchTerm =
+        searchParams.get("term") ||
+        searchParams.get("name") ||
+        (req.query.term as string) ||
+        (req.query.name as string);
+      const limit = getLimit(
+        searchParams.get("limit") || (req.query.limit as string)
+      );
+
+      let body = "";
+      if (gameId) {
+        if (!/^\d+$/.test(gameId)) {
+          return res.status(400).json({ error: "Game ID must be numeric." });
+        }
+
+        const parsedGameId = Number.parseInt(gameId, 10);
+
+        console.log(`[IGDB] Getting details for game ID: ${gameId}`);
+        body = `fields ${IGDB_GAME_FIELDS}; where id = ${parsedGameId}; limit 1;`;
+      } else if (searchTerm) {
+        console.log(`[IGDB] Searching for: ${searchTerm}`);
+        body = `search "${escapeIgdbString(
+          searchTerm
+        )}"; fields ${IGDB_GAME_FIELDS}; limit ${limit};`;
+      } else {
+        return res
+          .status(400)
+          .json({ error: "Search term or game ID is required." });
+      }
+
+      const { status, data } = await fetchIgdbGames(body);
+      return res.status(status).json(data);
+    } catch (error) {
+      console.error("Error fetching from IGDB API:", error);
+      return res.status(502).json({ error: "Failed to fetch from IGDB API." });
     }
   }
 
@@ -284,6 +525,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     error: "Endpoint not found",
     availableEndpoints: {
       rawg: ["/api/rawg/search?term=", "/api/rawg/details?id="],
+      igdb: [
+        "/api/igdb?term=",
+        "/api/igdb?name=",
+        "/api/igdb?id=",
+        "POST /api/igdb",
+      ],
       steamgriddb: [
         "/api/griddb/search?term=",
         "/api/griddb/game?id=",
