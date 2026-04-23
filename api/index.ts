@@ -92,6 +92,10 @@ function getAuthorizationHeader(token: string) {
   return token.toLowerCase().startsWith("bearer ") ? token : `Bearer ${token}`;
 }
 
+function isValidIgdbEndpointPath(value: string) {
+  return /^[a-z0-9_]+(?:\/count)?$/i.test(value);
+}
+
 function getIgdbHeaderOptions(clientId: string, accessToken: string) {
   return [
     {
@@ -144,7 +148,7 @@ function getIgdbPostBody(rawBody: string) {
   return trimmedBody;
 }
 
-async function fetchIgdbGames(body: string) {
+async function fetchIgdbEndpoint(endpointPath: string, body: string) {
   const igdbAuthKey = process.env.IGDB_AUTH_KEY;
   const igdbClient = process.env.IGDB_CLIENT;
 
@@ -161,7 +165,7 @@ async function fetchIgdbGames(body: string) {
   let lastResponseData: unknown = null;
 
   for (const authHeaders of headerOptions) {
-    const apiResponse = await fetch("https://api.igdb.com/v4/games", {
+    const apiResponse = await fetch(`https://api.igdb.com/v4/${endpointPath}`, {
       method: "POST",
       headers: {
         Accept: "application/json",
@@ -184,6 +188,10 @@ async function fetchIgdbGames(body: string) {
   }
 
   return { status: 401, data: lastResponseData };
+}
+
+async function fetchIgdbGames(body: string) {
+  return fetchIgdbEndpoint("games", body);
 }
 
 // Main handler function for Vercel
@@ -246,6 +254,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // ==================== IGDB API ENDPOINT ====================
+  if (pathname.startsWith("/api/igdb/")) {
+    const method = (req.method || "GET").toUpperCase();
+    const endpointPath = pathname.slice("/api/igdb/".length);
+
+    if (!isValidIgdbEndpointPath(endpointPath)) {
+      return res.status(400).json({ error: "Invalid IGDB endpoint." });
+    }
+
+    if (method !== "POST") {
+      return res.status(405).json({ error: "Method not allowed." });
+    }
+
+    try {
+      const body = getIgdbPostBody(await readRequestBody(req));
+      if (!body) {
+        return res.status(400).json({
+          error:
+            "IGDB query body is required. Send text/plain APICalypse or JSON { query }.",
+        });
+      }
+
+      console.log(`[IGDB] Proxying custom ${endpointPath} query`);
+      const { status, data } = await fetchIgdbEndpoint(endpointPath, body);
+      return res.status(status).json(data);
+    } catch (error) {
+      console.error("Error fetching from IGDB API:", error);
+      return res.status(502).json({ error: "Failed to fetch from IGDB API." });
+    }
+  }
+
   if (pathname === "/api/igdb") {
     const method = (req.method || "GET").toUpperCase();
 
@@ -530,6 +568,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         "/api/igdb?name=",
         "/api/igdb?id=",
         "POST /api/igdb",
+        "POST /api/igdb/{endpoint}",
       ],
       steamgriddb: [
         "/api/griddb/search?term=",

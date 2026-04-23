@@ -16,6 +16,7 @@ also has endpoints for fetching IGDB and HowLongToBeat.com
 - **GET /api/igdb?name={gameName}** - Search alias for term
 - **GET /api/igdb?id={gameId}** - Get rich IGDB game details by ID
 - **POST /api/igdb** - Proxy a custom IGDB games query. Send `text/plain` APICalypse or JSON `{ "query": "fields name; limit 5;" }`
+- **POST /api/igdb/{endpoint}** - Proxy a custom IGDB query to another endpoint, for example `/api/igdb/external_games`
 
 #### SteamGridDB API
 
