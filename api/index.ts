@@ -88,25 +88,100 @@ function getLimit(value: string | null, fallback = 5) {
   return Math.min(Math.max(limit, 1), 50);
 }
 
-function getAuthorizationHeader(token: string) {
-  return token.toLowerCase().startsWith("bearer ") ? token : `Bearer ${token}`;
-}
-
 function isValidIgdbEndpointPath(value: string) {
   return /^[a-z0-9_]+(?:\/count)?$/i.test(value);
 }
 
-function getIgdbHeaderOptions(clientId: string, accessToken: string) {
-  return [
-    {
-      "Client-ID": clientId,
-      Authorization: getAuthorizationHeader(accessToken),
+const IGDB_TOKEN_URL = "https://id.twitch.tv/oauth2/token";
+// Twitch tokens live ~60 days. Renew a day early so none expires mid request.
+const IGDB_TOKEN_SAFETY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+let cachedIgdbToken: { accessToken: string; expiresAt: number } | null = null;
+let pendingIgdbToken: Promise<string> | null = null;
+
+async function requestIgdbToken(clientId: string, clientSecret: string) {
+  const params = new URLSearchParams({
+    client_id: clientId,
+    client_secret: clientSecret,
+    grant_type: "client_credentials",
+  });
+
+  const tokenResponse = await fetch(`${IGDB_TOKEN_URL}?${params}`, {
+    method: "POST",
+  });
+
+  if (!tokenResponse.ok) {
+    throw new Error(
+      `Twitch token request failed with ${
+        tokenResponse.status
+      }: ${await tokenResponse.text()}`
+    );
+  }
+
+  const tokenData = (await tokenResponse.json()) as {
+    access_token: string;
+    expires_in: number;
+  };
+
+  cachedIgdbToken = {
+    accessToken: tokenData.access_token,
+    expiresAt:
+      Date.now() + tokenData.expires_in * 1000 - IGDB_TOKEN_SAFETY_WINDOW_MS,
+  };
+
+  console.log(
+    `[IGDB] Fetched a new Twitch token, valid for ~${Math.round(
+      tokenData.expires_in / 86400
+    )} days`
+  );
+
+  return tokenData.access_token;
+}
+
+async function getIgdbAccessToken(
+  clientId: string,
+  clientSecret: string,
+  forceRefresh = false
+) {
+  if (forceRefresh) {
+    cachedIgdbToken = null;
+  }
+
+  if (cachedIgdbToken && cachedIgdbToken.expiresAt > Date.now()) {
+    return cachedIgdbToken.accessToken;
+  }
+
+  // Concurrent requests on a cold start share one token call instead of racing.
+  if (!pendingIgdbToken) {
+    pendingIgdbToken = requestIgdbToken(clientId, clientSecret).finally(() => {
+      pendingIgdbToken = null;
+    });
+  }
+
+  return pendingIgdbToken;
+}
+
+async function callIgdb(
+  endpointPath: string,
+  body: string,
+  authHeaders: Record<string, string>
+) {
+  const apiResponse = await fetch(`https://api.igdb.com/v4/${endpointPath}`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      ...authHeaders,
+      "Content-Type": "text/plain",
     },
-    {
-      "Client-ID": accessToken,
-      Authorization: getAuthorizationHeader(clientId),
-    },
-  ];
+    body,
+  });
+
+  const contentType = apiResponse.headers.get("content-type") || "";
+  const data = contentType.includes("application/json")
+    ? await apiResponse.json()
+    : { error: await apiResponse.text() };
+
+  return { status: apiResponse.status, data };
 }
 
 async function readRequestBody(req: VercelRequest) {
@@ -149,45 +224,53 @@ function getIgdbPostBody(rawBody: string) {
 }
 
 async function fetchIgdbEndpoint(endpointPath: string, body: string) {
-  const igdbAuthKey = process.env.IGDB_AUTH_KEY;
-  const igdbClient = process.env.IGDB_CLIENT;
+  const igdbClientId = process.env.IGDB_CLIENT_ID;
+  const igdbClientSecret = process.env.IGDB_CLIENT_SECRET;
 
-  if (!igdbAuthKey || !igdbClient) {
+  if (!igdbClientId || !igdbClientSecret) {
     return {
       status: 500,
       data: {
-        error: "IGDB_AUTH_KEY and IGDB_CLIENT must be configured on the server.",
+        error:
+          "IGDB_CLIENT_ID and IGDB_CLIENT_SECRET must be configured on the server.",
       },
     };
   }
 
-  const headerOptions = getIgdbHeaderOptions(igdbClient, igdbAuthKey);
-  let lastResponseData: unknown = null;
+  let lastResponse: { status: number; data: unknown } | null = null;
 
-  for (const authHeaders of headerOptions) {
-    const apiResponse = await fetch(`https://api.igdb.com/v4/${endpointPath}`, {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        ...authHeaders,
-        "Content-Type": "text/plain",
-      },
-      body,
-    });
+  // The second pass only runs when IGDB rejects the cached token,
+  // e.g. after the token was revoked before its expiry.
+  for (const forceRefresh of [false, true]) {
+    let accessToken: string;
 
-    const contentType = apiResponse.headers.get("content-type") || "";
-    const data = contentType.includes("application/json")
-      ? await apiResponse.json()
-      : { error: await apiResponse.text() };
-
-    if (apiResponse.status !== 401) {
-      return { status: apiResponse.status, data };
+    try {
+      accessToken = await getIgdbAccessToken(
+        igdbClientId,
+        igdbClientSecret,
+        forceRefresh
+      );
+    } catch (error) {
+      console.error("Error fetching IGDB access token:", error);
+      return {
+        status: 502,
+        data: { error: "Failed to obtain an IGDB access token." },
+      };
     }
 
-    lastResponseData = data;
+    const response = await callIgdb(endpointPath, body, {
+      "Client-ID": igdbClientId,
+      Authorization: `Bearer ${accessToken}`,
+    });
+
+    if (response.status !== 401) {
+      return response;
+    }
+
+    lastResponse = response;
   }
 
-  return { status: 401, data: lastResponseData };
+  return lastResponse as { status: number; data: unknown };
 }
 
 async function fetchIgdbGames(body: string) {

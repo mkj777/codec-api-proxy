@@ -3,6 +3,19 @@
 api proxy to not expose the RAWG.io and SteamGridDB API keys needed for codec library deployed with vercel
 also has endpoints for fetching IGDB and HowLongToBeat.com
 
+### Environment variables
+
+| Variable | Purpose |
+| --- | --- |
+| `RAWG_API_KEY` | RAWG.io API key |
+| `STEAMGRID_API_KEY` | SteamGridDB API key |
+| `IGDB_CLIENT_ID` | Twitch application client ID |
+| `IGDB_CLIENT_SECRET` | Twitch application client secret |
+
+The proxy exchanges the IGDB client ID and secret for a Twitch app access token
+on its own, caches it in memory and renews it a day before it expires, so the
+token never has to be rotated by hand.
+
 ### API Endpoints
 
 #### RAWG API
