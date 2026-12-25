@@ -1,0 +1,29 @@
+# Runs on the server behind Coolify's front door. scripts/deploy.sh puts it there.
+services:
+  codec-api:
+    image: codec-api:${VERSION:?}
+    container_name: codec-api
+    restart: unless-stopped
+    env_file: keys.env
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    memswap_limit: 96m
+    cpus: 1
+    logging:
+      options:
+        max-size: 1m
+        max-file: "2"
+    networks: [coolify]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - traefik.http.routers.codec-api.rule=Host(`api.codeclibrary.dev`)
+      - traefik.http.routers.codec-api.entrypoints=https
+      - traefik.http.routers.codec-api.tls.certresolver=letsencrypt
+      - traefik.http.services.codec-api.loadbalancer.server.port=3000
+
+networks:
+  coolify:
+    external: true

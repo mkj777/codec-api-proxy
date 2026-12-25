@@ -1,45 +1,58 @@
-## codec_api_proxy
+# codec-api-proxy
 
-api proxy to not expose the RAWG.io and SteamGridDB API keys needed for codec library deployed with vercel
-also has endpoints for fetching IGDB and HowLongToBeat.com
+The server behind [Codec](https://github.com/mkj777/codec). It asks the game databases for Codec, so that no key ever has to sit on a player's PC, and it remembers the answers, so that the next player gets them at once.
 
-### Environment variables
+It runs at `https://api.codeclibrary.dev`.
 
-| Variable | Purpose |
+## What it answers
+
+| Address | Answer |
 | --- | --- |
-| `RAWG_API_KEY` | RAWG.io API key |
-| `STEAMGRID_API_KEY` | SteamGridDB API key |
-| `IGDB_CLIENT_ID` | Twitch application client ID |
-| `IGDB_CLIENT_SECRET` | Twitch application client secret |
+| `GET /api/rawg/search?term=` | RAWG: games with this name |
+| `GET /api/rawg/details?id=` | RAWG: everything about one game |
+| `GET /api/igdb?term=` or `?id=` | IGDB: games with this name, or one game (`limit` up to 50) |
+| `POST /api/igdb/{endpoint}` | IGDB: your own [Apicalypse](https://api-docs.igdb.com/#apicalypse) question, for example to `multiquery` |
+| `GET /api/griddb/search?term=` | SteamGridDB: games with this name |
+| `GET /api/griddb/game?id=` | SteamGridDB: one game |
+| `GET /api/griddb/grids?id=` | SteamGridDB: covers. Also `heroes`, `logos` and `icons` |
+| `GET /api/hltb/search?term=` | HowLongToBeat: how long a game takes, in seconds |
+| `GET /api/art` | Official art for games that no database covers well |
+| `GET /health` | How long it has been running and how much it remembers |
 
-The proxy exchanges the IGDB client ID and secret for a Twitch app access token
-on its own, caches it in memory and renews it a day before it expires, so the
-token never has to be rotated by hand.
+The same question is asked once, even when many ask at the same time. Answers are kept for hours or days, in memory only, and an old answer still helps while a database is down. Nobody's questions are written down.
 
-### API Endpoints
+To add art, put the pictures into a new folder in `art/` and add a line to `src/art.rs`. Codec finds them without an update.
 
-#### RAWG API
+## Settings
 
-- **GET /api/rawg/search?term={gameName}** - Search for games
-- **GET /api/rawg/details?id={gameId}** - Get game details
+| Variable | Meaning |
+| --- | --- |
+| `RAWG_API_KEY` | Key for [RAWG](https://rawg.io/apidocs) |
+| `STEAMGRID_API_KEY` | Key for [SteamGridDB](https://www.steamgriddb.com/profile/preferences/api) |
+| `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | Twitch app for [IGDB](https://api-docs.igdb.com/#getting-started) |
+| `PORT` | 3000 if not set |
+| `CACHE_MB` | Memory for answers, 24 if not set |
+| `OLD_PROXY` | A proxy to ask while the key for RAWG or SteamGridDB is missing here |
 
-#### IGDB API
+## Development
 
-- **GET /api/igdb?term={gameName}** - Search for games with rich IGDB metadata
-- **GET /api/igdb?name={gameName}** - Search alias for term
-- **GET /api/igdb?id={gameId}** - Get rich IGDB game details by ID
-- **POST /api/igdb** - Proxy a custom IGDB games query. Send `text/plain` APICalypse or JSON `{ "query": "fields name; limit 5;" }`
-- **POST /api/igdb/{endpoint}** - Proxy a custom IGDB query to another endpoint, for example `/api/igdb/external_games`
+You need a current [Rust](https://rustup.rs), and Docker for the image.
 
-#### SteamGridDB API
+```
+cargo run
+scripts/check.sh
+```
 
-- **GET /api/griddb/search?term={search}** - Search for games
-- **GET /api/griddb/game?id={gameId}** - Get game info
-- **GET /api/griddb/grids?id={gameId}** - Get grid images (600x900px covers)
-- **GET /api/griddb/heroes?id={gameId}** - Get hero images (1920x620px banners)
-- **GET /api/griddb/logos?id={gameId}** - Get logo images (transparent PNGs)
-- **GET /api/griddb/icons?id={gameId}** - Get icon images (square icons)
+## Deployment
 
-#### HowLongToBeat.com API
+```
+scripts/deploy.sh
+```
 
-- **GET /api/hltb/search?term={gameName}** - Search for games
+builds the image here, sends it to the server over SSH and starts it behind Coolify's front door (`compose.yml`). The keys are only on the server, in `/opt/codec-api/keys.env`.
+
+`codec-api-proxy.vercel.app`, the address in Codec 0.8.0 and older, only passes everything on to it (`vercel.json`).
+
+## License
+
+[MIT](LICENSE)

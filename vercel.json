@@ -1,4 +1,5 @@
 {
-  "version": 2,
-  "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }]
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "rewrites": [{ "source": "/(.*)", "destination": "https://api.codeclibrary.dev/$1" }]
 }
