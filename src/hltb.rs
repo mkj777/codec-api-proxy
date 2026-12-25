@@ -1,6 +1,7 @@
 use std::{
-    collections::HashSet,
-    time::{SystemTime, UNIX_EPOCH},
+    collections::{HashSet, VecDeque},
+    sync,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use hyper::{
@@ -8,18 +9,26 @@ use hyper::{
     header::{CONTENT_TYPE, REFERER},
 };
 use serde_json::{Map, Value, json};
-use tokio::sync::{Mutex, Semaphore};
+use tokio::sync::{Mutex, Notify};
 
 use crate::{
     answer::Answer,
+    limits::Turnstile,
     web::{Failure, Web},
 };
+
+/// HowLongToBeat refuses the 61st question within a minute, and all players share them.
+pub const MINUTE: Duration = Duration::from_millis(if cfg!(test) { 600 } else { 60_000 });
+pub const PER_MINUTE: usize = if cfg!(test) { 5 } else { 50 };
+const MOST_WAITING: usize = 5000;
 
 /// HowLongToBeat has no public API. Its own search hands out a pass first and wants it back with every search.
 pub struct Hltb {
     host: String,
     pass: Mutex<Option<Value>>,
-    running: Semaphore,
+    gate: Turnstile,
+    waiting: sync::Mutex<VecDeque<String>>,
+    came: Notify,
 }
 
 impl Hltb {
@@ -27,12 +36,16 @@ impl Hltb {
         Self {
             host,
             pass: Mutex::new(None),
-            running: Semaphore::new(8),
+            gate: Turnstile::new(PER_MINUTE, MINUTE, 8),
+            waiting: sync::Mutex::default(),
+            came: Notify::new(),
         }
     }
 
     pub async fn search(&self, web: &Web, title: &str) -> Result<Answer, Failure> {
-        let _turn = self.running.acquire().await?;
+        let Some(_turn) = self.gate.enter_now().await else {
+            return Ok(self.put_off(title));
+        };
         let mut refused = None;
         loop {
             let pass = self.pass(web, refused.as_ref()).await?;
@@ -52,10 +65,38 @@ impl Hltb {
                 let games = reply["data"].as_array().ok_or("HowLongToBeat sent no list")?;
                 return Ok(Answer::json(StatusCode::OK, &results(games, title)));
             }
+            if answer.status == StatusCode::TOO_MANY_REQUESTS {
+                self.gate.use_up();
+                return Ok(self.put_off(title));
+            }
             if refused.is_some() {
                 return Err(format!("HowLongToBeat answered {}", answer.status).into());
             }
             refused = Some(pass);
+        }
+    }
+
+    fn put_off(&self, title: &str) -> Answer {
+        let mut waiting = self.waiting.lock().unwrap();
+        if waiting.len() < MOST_WAITING && !waiting.iter().any(|other| other == title) {
+            waiting.push_back(title.to_owned());
+            self.came.notify_one();
+        }
+        Answer::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "HowLongToBeat takes no more questions for now. Ask again in a few minutes.",
+        )
+    }
+
+    /// The next title that was put off, once HowLongToBeat takes questions again.
+    pub async fn next(&self) -> String {
+        loop {
+            self.gate.opening().await;
+            let title = self.waiting.lock().unwrap().pop_front();
+            match title {
+                Some(title) => return title,
+                None => self.came.notified().await,
+            }
         }
     }
 

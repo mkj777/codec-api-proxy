@@ -18,7 +18,7 @@ use crate::{
     answer::Answer,
     art,
     cache::Cache,
-    hltb::Hltb,
+    hltb::{self, Hltb},
     igdb::{self, Igdb},
     limits::Visitors,
     web::{Failure, Web},
@@ -228,6 +228,16 @@ impl Proxy {
             self.hltb.search(&self.web, title),
         )
         .await
+    }
+
+    /// Asks what HowLongToBeat had no time for, so that the answer is here when Codec comes back for it.
+    /// The pauses leave some of its questions to those who ask meanwhile.
+    pub async fn catch_up(&self) {
+        loop {
+            let title = self.hltb.next().await;
+            let _ = self.hltb(&title).await;
+            tokio::time::sleep(hltb::MINUTE / 40).await;
+        }
     }
 
     async fn remember(

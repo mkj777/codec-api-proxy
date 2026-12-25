@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use tokio::{net::TcpListener, sync::oneshot, time::sleep};
 
 use crate::{
+    hltb::{MINUTE, PER_MINUTE},
     proxy::{Hosts, Keys, Proxy},
     serve,
 };
@@ -76,6 +77,10 @@ impl Databases {
 
     fn asked(&self, part: &str) -> usize {
         self.asked.lock().unwrap().iter().filter(|asked| asked.path.contains(part)).count()
+    }
+
+    fn asked_at(&self, path: &str) -> usize {
+        self.asked.lock().unwrap().iter().filter(|asked| asked.path == path).count()
     }
 }
 
@@ -318,6 +323,45 @@ async fn howlongtobeat_gets_the_second_half_of_its_pass_too() {
         (&"ab".parse().unwrap(), &"cd".parse().unwrap())
     );
     assert_eq!(serde_json::from_str::<Value>(&search.body).unwrap()["ab"], "cd");
+}
+
+async fn times_of(site: &Site, games: std::ops::Range<usize>) -> Vec<u16> {
+    let mut answers = Vec::new();
+    for game in games {
+        answers.push(site.get(&format!("/api/hltb/search?term=Game+{game}")).await.0);
+    }
+    answers
+}
+
+#[tokio::test]
+async fn howlongtobeat_is_not_asked_too_often_and_the_rest_follows_by_itself() {
+    let databases = Databases::answering(|question, _| hltb(question, 1, json!({ "token": "pass" }))).await;
+    let site = Site::before(&databases).await;
+    assert_eq!(
+        times_of(&site, 0..PER_MINUTE + 3).await,
+        [vec![200; PER_MINUTE], vec![503; 3]].concat()
+    );
+    assert_eq!(databases.asked_at("/api/search/site"), PER_MINUTE);
+
+    sleep(MINUTE * 3).await;
+    assert_eq!(databases.asked_at("/api/search/site"), PER_MINUTE + 3);
+    assert_eq!(times_of(&site, PER_MINUTE..PER_MINUTE + 3).await, [200; 3]);
+    assert_eq!(databases.asked_at("/api/search/site"), PER_MINUTE + 3);
+}
+
+#[tokio::test]
+async fn howlongtobeat_is_left_alone_after_it_refused_a_question() {
+    let databases = Databases::answering(|question, before| match (question.path.as_str(), before) {
+        ("/api/search/site", 0) => (429, JSON, json!({ "error": "Too many requests" }).to_string()),
+        _ => hltb(question, 1, json!({ "token": "pass" })),
+    })
+    .await;
+    let site = Site::before(&databases).await;
+    assert_eq!(times_of(&site, 0..3).await, [503; 3]);
+    assert_eq!((databases.asked_at("/api/search/site"), databases.asked("/init")), (1, 1));
+
+    sleep(MINUTE * 3).await;
+    assert_eq!(times_of(&site, 0..3).await, [200; 3]);
 }
 
 #[tokio::test]

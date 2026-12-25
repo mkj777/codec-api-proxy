@@ -66,6 +66,10 @@ async fn main() -> ExitCode {
 async fn serve(listener: TcpListener, proxy: Arc<Proxy>, stop: impl Future<Output = ()>) {
     let mut stop = pin!(stop);
     let connections = GracefulShutdown::new();
+    let catching_up = tokio::spawn({
+        let proxy = proxy.clone();
+        async move { proxy.catch_up().await }
+    });
     loop {
         let (stream, peer) = tokio::select! {
             accepted = listener.accept() => match accepted {
@@ -94,6 +98,7 @@ async fn serve(listener: TcpListener, proxy: Arc<Proxy>, stop: impl Future<Outpu
         });
     }
     drop(listener);
+    catching_up.abort();
     let _ = timeout(Duration::from_secs(8), connections.shutdown()).await;
 }
 

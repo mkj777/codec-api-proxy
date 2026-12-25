@@ -21,6 +21,8 @@ It runs at `https://api.codeclibrary.dev`.
 
 The same question is asked once, even when many ask at the same time. Answers are kept for hours or days, in memory only, and an old answer still helps while a database is down. Nobody's questions are written down.
 
+HowLongToBeat takes 60 questions a minute, from all players together. Whoever comes too late gets a 503, and the server asks for them as soon as there is room, so the answer is there the next time.
+
 To add art, put the pictures into a new folder in `art/` and add a line to `src/art.rs`. Codec finds them without an update.
 
 ## Settings

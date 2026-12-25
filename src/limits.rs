@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tokio::sync::{Semaphore, SemaphorePermit};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, SemaphorePermit};
 
 /// Lets only so many questions begin within a while, and only so many run at once. The others wait.
 pub struct Turnstile {
@@ -26,12 +26,37 @@ impl Turnstile {
     pub async fn enter(&self) -> SemaphorePermit<'_> {
         let turn = self.running.acquire().await.expect("the turnstile never closes");
         let start = self.starts.clone().acquire_owned().await.expect("the turnstile never closes");
+        self.count(start);
+        turn
+    }
+
+    /// Nothing when too many have begun within the while already.
+    pub async fn enter_now(&self) -> Option<SemaphorePermit<'_>> {
+        let start = self.starts.clone().try_acquire_owned().ok()?;
+        let turn = self.running.acquire().await.expect("the turnstile never closes");
+        self.count(start);
+        Some(turn)
+    }
+
+    /// Waits until another one may begin.
+    pub async fn opening(&self) {
+        drop(self.starts.acquire().await);
+    }
+
+    /// Lets nobody else begin until the while is over.
+    pub fn use_up(&self) {
+        let left = self.starts.available_permits().try_into().unwrap_or(u32::MAX);
+        if let Ok(starts) = self.starts.clone().try_acquire_many_owned(left) {
+            self.count(starts);
+        }
+    }
+
+    fn count(&self, starts: OwnedSemaphorePermit) {
         let within = self.within;
         tokio::spawn(async move {
             tokio::time::sleep(within).await;
-            drop(start);
+            drop(starts);
         });
-        turn
     }
 }
 
@@ -82,6 +107,16 @@ mod tests {
         assert_eq!(began.elapsed(), Duration::ZERO);
         drop(gate.enter().await);
         assert!(began.elapsed() >= Duration::from_secs(1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn who_does_not_want_to_wait_is_turned_away_until_there_is_room() {
+        let gate = Turnstile::new(2, Duration::from_secs(60), 8);
+        assert!(gate.enter_now().await.is_some());
+        gate.use_up();
+        assert!(gate.enter_now().await.is_none());
+        gate.opening().await;
+        assert!(gate.enter_now().await.is_some());
     }
 
     #[test]
