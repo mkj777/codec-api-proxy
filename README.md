@@ -53,6 +53,12 @@ scripts/deploy.sh
 
 builds the image here, sends it to the server over SSH and starts it behind Coolify's front door (`compose.yml`). The keys are only on the server, in `/opt/codec-api/keys.env`.
 
+```
+ssh -t root@vps bash /opt/codec-api/keys.sh
+```
+
+asks for the keys of RAWG and SteamGridDB, tries them and starts the server with those that work.
+
 `codec-api-proxy.vercel.app`, the address in Codec 0.8.0 and older, only passes everything on to it (`vercel.json`).
 
 ## License

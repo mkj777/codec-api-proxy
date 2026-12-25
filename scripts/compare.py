@@ -34,7 +34,14 @@ def ask(host, method, path, body=None):
             status, text = answer.status, answer.read()
     except error.HTTPError as refusal:
         status, text = refusal.code, refusal.read()
-    return status, json.loads(text), round((time.time() - began) * 1000)
+    return status, read(text), round((time.time() - began) * 1000)
+
+
+def read(text):
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text.decode(errors="replace")
 
 
 different = 0

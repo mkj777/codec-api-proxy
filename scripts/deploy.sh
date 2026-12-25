@@ -13,7 +13,7 @@ version=$(git rev-parse --short=12 HEAD)
 
 docker build --quiet --platform linux/amd64 --build-arg SOURCE_COMMIT="$version" --tag "codec-api:$version" .
 docker save "codec-api:$version" | gzip | ssh "$server" "gunzip | docker load"
-scp -q compose.yml "$server:/opt/codec-api/compose.yml"
+scp -q compose.yml scripts/keys.sh "$server:/opt/codec-api/"
 ssh "$server" "
   set -e
   cd /opt/codec-api
